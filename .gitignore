@@ -1,0 +1,16 @@
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Training and evaluation artifacts
+outputs/
+checkpoints/
+runs/
+*.log
+
+# Local environment files
+.env
+.idea/
+.vscode/
