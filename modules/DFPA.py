@@ -1,4 +1,3 @@
-import numpy as np
 import torch
 import torch.nn.functional as F
 from einops import rearrange
@@ -62,28 +61,30 @@ class DFPA(nn.Module):
         super().__init__()
         self.in_channels = in_channels
         self.patch_size = patch_size
+        # The learnable parameter is alpha in Eqs. (10)-(12). At alpha = 0, tau = 0.25.
         self.cutoff = nn.Parameter(torch.ones(1) * init_cutoff)
         self.band_weights = nn.Parameter(torch.ones(3, in_channels))
         self.low_fa = FCA(in_channels, num_heads=num_heads)
         self.mid_fa = FCA(in_channels, num_heads=num_heads)
         self.high_fa = FCA(in_channels, num_heads=num_heads)
-        self.register_buffer("_distance_cache", torch.empty(0), persistent=False)
-        self._distance_hw = None
+        self.smooth_width = 0.005
+        self.register_buffer(
+            "_distance_cache",
+            self._distance_matrix(patch_size, patch_size, device=None),
+            persistent=False,
+        )
 
     def forward(self, x):
-        _, _, H, W = x.shape
-        fft_tensor = torch.fft.fftshift(
-            torch.fft.fft2(x), dim=(-2, -1)
-        )
-        max_radius = np.sqrt((H // 2) ** 2 + (W // 2) ** 2)
-        low_cutoff = max_radius * self.cutoff
-        high_cutoff = max_radius * (1 - self.cutoff)
-        distance = self._get_distance_matrix(H, W, x.device)
-        low_mask = (distance <= low_cutoff).float()
-        mid_mask = (
-            (distance > low_cutoff) & (distance < high_cutoff)
-        ).float()
-        high_mask = (distance >= high_cutoff).float()
+        if x.shape[-2:] != self._distance_cache.shape:
+            raise ValueError("DFPA input spatial shape must match the initialized feature size.")
+
+        fft_tensor = torch.fft.fftshift(torch.fft.fft2(x), dim=(-2, -1))
+        tau = 0.5 * torch.sigmoid(self.cutoff)
+
+        low_mask = torch.sigmoid((tau - self._distance_cache) / self.smooth_width)
+        high_mask = torch.sigmoid((self._distance_cache - (1 - tau)) / self.smooth_width)
+        mid_mask = 1.0 - low_mask - high_mask
+
         masks = torch.stack((low_mask, mid_mask, high_mask), dim=0)
         band_fft = fft_tensor.unsqueeze(1) * masks[None, :, None, :, :]
         low_fft, mid_fft, high_fft = band_fft.unbind(dim=1)
@@ -106,19 +107,8 @@ class DFPA(nn.Module):
         return torch.cat(output, dim=1)
 
     def _distance_matrix(self, H, W, device):
-        y = torch.arange(-H // 2, H // 2, device=device).float()
-        x = torch.arange(-W // 2, W // 2, device=device).float()
-        yy, xx = torch.meshgrid(y, x, indexing="ij")
-        return torch.sqrt(xx ** 2 + yy ** 2)
-
-    def _get_distance_matrix(self, H, W, device):
-        cache_is_valid = (
-            self._distance_hw == (H, W)
-            and self._distance_cache.numel() != 0
-            and self._distance_cache.device == device
-        )
-        if not cache_is_valid:
-            with torch.no_grad():
-                self._distance_cache = self._distance_matrix(H, W, device)
-            self._distance_hw = (H, W)
-        return self._distance_cache
+        fy = (torch.arange(H, device=device).float() - H // 2) / H
+        fx = (torch.arange(W, device=device).float() - W // 2) / W
+        yy, xx = torch.meshgrid(fy, fx, indexing="ij")
+        distance = torch.sqrt(xx.square() + yy.square())
+        return distance / distance.max()

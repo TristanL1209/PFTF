@@ -35,7 +35,7 @@ class PFTF(nn.Module):
             nn.BatchNorm2d(dim),
             nn.ReLU(),
         )
-        self.FA = DFPA(dim, patch_size, num_heads=4, init_cutoff=0.25)
+        self.FA = DFPA(dim, patch_size - 4, num_heads=4, init_cutoff=0.0)
         self.sga1 = SGFA(embed_dim=dim, num_heads=8)
         self.gcn = TSFA(
             in_ch=dim,
