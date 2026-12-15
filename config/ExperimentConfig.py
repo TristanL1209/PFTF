@@ -100,7 +100,7 @@ class ExperimentConfig:
 config_list = {
     "IP": ExperimentConfig(
         dataset_name="IP", patch_size=9, is_apply_DyT=True,
-        learning_rate=0.002, test_ratio=0.9, mid_dim=32,
+        learning_rate=0.002, test_ratio=0.9, mid_dim=64,
         svd_threshold=0.995, grid_size=25,
     ),
     "PU": ExperimentConfig(
@@ -110,12 +110,12 @@ config_list = {
     ),
     "KSC": ExperimentConfig(
         dataset_name="KSC", patch_size=15, is_apply_DyT=True,
-        learning_rate=0.001, test_ratio=0.9, mid_dim=32,
+        learning_rate=0.001, test_ratio=0.9, mid_dim=64,
         svd_threshold=0.999, grid_size=15,
     ),
     "LK": ExperimentConfig(
         dataset_name="LK", patch_size=15, learning_rate=0.0005,
-        test_ratio=0.99, mid_dim=32, svd_threshold=0.9995,
+        test_ratio=0.99, mid_dim=64, svd_threshold=0.9995,
         grid_size=40,
     ),
     "HC": ExperimentConfig(
